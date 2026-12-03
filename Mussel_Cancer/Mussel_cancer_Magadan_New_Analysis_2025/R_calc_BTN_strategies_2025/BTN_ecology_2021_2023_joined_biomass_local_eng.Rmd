@@ -1627,6 +1627,7 @@ Pl_gonad_BTN2 +
 
 
 ```{r, fig.width=15, fig.height=9, fig.cap="**Fig. 19.Dependence of reproductive states on the proportion of aneuploid cells.**"}
+
 plot_grid(Pl_gonad_BTN1, Pl_gonad_BTN2)
 
 # ggsave("BTN1_BTN2_gonad_Magadan.jpg", dpi=600)
@@ -1959,6 +1960,8 @@ myt_ind_size_filtered <-
 
 
 myt_ind_size_filtered$BTN_Type <- factor(myt_ind_size_filtered$BTN_Type, levels = c("Healthy", "BTN1", "BTN2"))
+
+myt_ind_size_filtered$Site_code <- factor(myt_ind_size_filtered$Site_code)
 
 ```
 

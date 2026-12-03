@@ -11,7 +11,7 @@ library(cowplot)
 library(patchwork)
 
 
-
+  
 
 # myt_ind <- read_excel("Data/ЕДИНСТВЕННЫЙ ФАЙЛ.xlsx", na = "NA")
 
