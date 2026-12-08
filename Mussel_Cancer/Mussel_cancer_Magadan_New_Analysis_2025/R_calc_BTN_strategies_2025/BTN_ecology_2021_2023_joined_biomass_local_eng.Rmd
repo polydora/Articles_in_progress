@@ -1125,7 +1125,108 @@ Mod <- gam(cbind(N_cancer, N_helthy) ~
 Generalized Additive Mixed Model (GAMs) was fitted using the 'mgcv' package in R to assess the relationships between BTN prevalence and the predictors under consideration. "Site" and "Year" were included in the model as random factors.
 
 
+```{r}
+# Две модели для каждого из BTN
+
+
+library(DHARMa)
+
+cancer_21_23_predictors_btn1 <- 
+  cancer_21_23_predictors |> 
+  filter(Lineage == "BTN1")
+
+Mod_BTN1 <- gam(cbind(N_cancer, N_helthy) ~ 
+             s((Dist_Port),  bs = "cs", k = 5) + 
+             s(log(fetch),  bs = "cs", k = 5) +  
+             s((PC1),  bs = "cs", k = 5) + 
+             s((PC2),  bs = "cs", k = 5) +
+             s((OGP), bs = "cs", k = 5) +
+             s((Salinity), bs = "cs", k = 5) +
+             s(Year, Site, bs = "re"),  
+           family = "binomial", 
+           method = "REML", 
+           select = TRUE,
+           gamma = 2, #Этому значению соответствует минимальный BIC
+           data = cancer_21_23_predictors_btn1 )
+
+sim_res <- simulateResiduals(Mod_BTN1, plot =F)
+
+sim_res_agg <- recalculateResiduals(sim_res, group = cancer_21_23_predictors_btn1$Site)
+
+# 2. Извлекаем уникальные координаты для каждого Site
+#    Важно: порядок должен соответствовать порядку агрегированных остатков
+coords_agg <- aggregate(cbind(lon, lat) ~ Site, 
+                        data = cancer_21_23_predictors_btn1, 
+                        FUN = mean)
+
+# length(residuals(sim_res_agg)) == nrow(coords_agg)
+#    Проверьте, что порядок совпадает с порядком в sim_res_agg
+#    (обычно unique сохраняет порядок первого появления)
+
+# 3. Запускаем тест на агрегированных остатках
+testSpatialAutocorrelation(sim_res_agg, 
+                           x = coords_agg$lon, 
+                           y = coords_agg$lat)
+
+
+summary(Mod_BTN1)
+
+
+
+
+cancer_21_23_predictors_btn2 <- 
+  cancer_21_23_predictors |> 
+  filter(Lineage == "BTN2")
+
+Mod_BTN2 <- gam(cbind(N_cancer, N_helthy) ~ 
+             s((Dist_Port),  bs = "cs", k = 5) + 
+             s(log(fetch),  bs = "cs", k = 5) +  
+             s((PC1),  bs = "cs", k = 5) + 
+             s((PC2),  bs = "cs", k = 5) +
+             s((OGP), bs = "cs", k = 5) +
+             s((Salinity), bs = "cs", k = 5) +
+             s(Year, Site, bs = "re"),  
+           family = "binomial", 
+           method = "REML", 
+           select = TRUE,
+           gamma = 2, #Этому значению соответствует минимальный BIC
+           data = cancer_21_23_predictors_btn2 )
+ 
+sim_res <- simulateResiduals(Mod_BTN2, plot =F)
+
+sim_res_agg <- recalculateResiduals(sim_res, group = cancer_21_23_predictors_btn2$Site)
+
+# 2. Извлекаем уникальные координаты для каждого Site
+#    Важно: порядок должен соответствовать порядку агрегированных остатков
+coords_agg <- aggregate(cbind(lon, lat) ~ Site, 
+                        data = cancer_21_23_predictors_btn2, 
+                        FUN = mean)
+
+# length(residuals(sim_res_agg)) == nrow(coords_agg)
+#    Проверьте, что порядок совпадает с порядком в sim_res_agg
+#    (обычно unique сохраняет порядок первого появления)
+
+# 3. Запускаем тест на агрегированных остатках
+testSpatialAutocorrelation(sim_res_agg, 
+                           x = coords_agg$lon, 
+                           y = coords_agg$lat)
+
+
+
+
+summary(Mod_BTN2)
+
+
+
+```
+
+
+
+
+
 ```{r, echo=TRUE, eval=FALSE}
+
+
 
 Mod <- gam(cbind(N_cancer, N_helthy) ~ 
              s((Dist_Port), by = Lineage,  bs = "cs", k = 5) + 
@@ -1144,32 +1245,100 @@ Mod <- gam(cbind(N_cancer, N_helthy) ~
 
 summary(Mod)
 
+
+
+
+
+# При такой нотации мы сравниваем напрямую два смузера и если они значимы, то различия между смузерами есть. Графики должны быть такми же как при использовании исходнйо модели
+
+cancer_21_23_predictors$Lineage_ord <- factor(
+  cancer_21_23_predictors$Lineage,
+  ordered = TRUE,
+  levels = c("BTN2", "BTN1")
+)
+
+Mod <- gam(cbind(N_cancer, N_helthy) ~ 
+             s((Dist_Port), by = Lineage_ord,  bs = "cs", k = 5) + 
+             s(log(fetch), by = Lineage_ord,  bs = "cs", k = 5) +  
+             s((PC1), by = Lineage_ord,  bs = "cs", k = 5) + 
+             s((PC2), by = Lineage_ord,  bs = "cs", k = 5) +
+             s((OGP), by = Lineage_ord, bs = "cs", k = 5) +
+             s((Salinity), by = Lineage_ord, bs = "cs", k = 5) +
+             Lineage_ord +  
+             s(Year, Site, bs = "re"),  
+           family = "binomial", 
+           method = "REML", 
+           select = TRUE,
+           gamma = 2, #Этому значению соответствует минимальный BIC
+           data = cancer_21_23_predictors )
+
+summary(Mod)
+
+# gam.check(Mod)
+# 
+# model_data <- model.frame(Mod)
+# 
+# sim_res_combined <- simulateResiduals(Mod, plot = T)
+# 
+# plotResiduals(sim_res_combined, form = model_data$Dist_Port)
+# plotResiduals(sim_res_combined, form = model_data$fetch)
+# plotResiduals(sim_res_combined, form = model_data$PC1)
+# 
+# sim_res_agg <- recalculateResiduals(sim_res_combined, group = cancer_21_23_predictors$Site)
+# coords_agg <- aggregate(cbind(lon, lat) ~ Site, 
+#                         data = cancer_21_23_predictors, 
+#                         FUN = mean)
+# length(residuals(sim_res_agg)) == nrow(coords_agg)
+# 
+# testSpatialAutocorrelation(sim_res_agg, 
+#                            x = coords_agg$lon, 
+#                            y = coords_agg$lat)
+
+
+# 
+# Mod_combined <- gam(cbind(N_cancer, N_helthy) ~ 
+#              s((Dist_Port),  bs = "cs", k = 5) + 
+#              s(log(fetch),  bs = "cs", k = 5) +  
+#              s((PC1),  bs = "cs", k = 5) + 
+#              s((PC2),  bs = "cs", k = 5) +
+#              s((OGP), bs = "cs", k = 5) +
+#              s((Salinity), bs = "cs", k = 5) +
+#              s(Year, Site, bs = "re"),  
+#            family = "binomial", 
+#            method = "REML", 
+#            select = TRUE,
+#            gamma = 2, #Этому значению соответствует минимальный BIC
+#            data = cancer_21_23_predictors )
+
+# anova(Mod, Mod_combined) 
+# Это говорит о том, что модель со взаимодействием сильно отличается от модели без взаимодействия
+
 ```
 
 
 <!-- ### Проверка валидности модели -->
 
 
-<!-- ```{r} -->
-<!-- library(DHARMa) -->
+```{r}
+library(DHARMa)
 
 
-<!-- sim_res <- simulateResiduals(fittedModel = Mod, plot = T, n = 2500, refit = FALSE) -->
+sim_res <- simulateResiduals(fittedModel = Mod, plot = T, n = 2500, refit = FALSE)
 
-<!-- # 2. Дополнительные тесты -->
-<!-- testResiduals(sim_res)  # Комплексная проверка -->
-<!-- # -->
-<!-- testDispersion(sim_res) -->
+# 2. Дополнительные тесты
+testResiduals(sim_res)  # Комплексная проверка
+#
+testDispersion(sim_res)
 
 
-<!-- # conc <- concurvity(Mod, full = T) -->
-<!-- # print(conc) -->
+# conc <- concurvity(Mod, full = T)
+# print(conc)
 
-<!-- gam.check(Mod) -->
+gam.check(Mod)
 
-<!-- ``` -->
+```
 
-<!-- Не супер, но можно принять... -->
+Не супер, но можно принять...
 
 
 
