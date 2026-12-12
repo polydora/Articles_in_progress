@@ -622,6 +622,37 @@ dat_cygnets2$Site <- factor(dat_cygnets2$Site)
 
 
 ```{r}
+dat_cygnets3 <- 
+dat_cygnets %>% 
+  dplyr::select(Depth,  Dist,  Year, Site, Cygnets_Young, Cygnets_Old, Molting_Birds) %>% 
+  melt(id.vars = c("Depth",  "Dist",  "Year", "Site" ), variable.name = "Cygnets_Age", value.name = "N")
+
+dat_cygnets3$Cygnets_Age <- factor(dat_cygnets3$Cygnets_Age, label = c("Cygnets Young", "Cygnets Old", "Molting Birds")) 
+
+Pl_cygnets_dist <- 
+dat_cygnets3 |> 
+  filter(N>0) |> 
+  ggplot(aes(x = Cygnets_Age, y = Dist)) +
+  geom_boxplot() +
+  theme_bw() +
+  labs(x = "", y = "Distance from shore")
+
+Pl_cygnets_depth <- 
+dat_cygnets3 |> 
+  filter(N>0) |> 
+  ggplot(aes(x = Cygnets_Age, y = Depth)) +
+  geom_boxplot() +
+  theme_bw() +
+  labs(x = "", y = "Depth")
+  
+
+plot_grid(Pl_cygnets_dist, Pl_cygnets_depth, labels = c("A", "B"))
+
+ggsave(filename = "Figures/cygnets_depth_dist.png")
+```
+
+
+```{r}
 Mod_2 <- gam(N ~ s(Year, by = Cygnets_Age, k = 10) +
              s(Dist, Depth,  by = Cygnets_Age, k = 10) +
              Cygnets_Age +

@@ -1085,6 +1085,75 @@ Model parameters were estimated using Restricted Maximum Likelihood (method = "R
 
 
 ```{r}
+# Для построения модели, основанной на отрицаетльном биномальном распределении в основной датасет, содержащий данные по количесвтву зараженных и предикторам вводим колонку Samplig_effort равную общему количеству обследованных моллюсков. Эта величина будет ковариатой.
+
+cancer_21_23_predictors <-
+  cancer_21_23_predictors |> 
+  mutate(Samplig_effort = N_cancer + N_helthy)
+
+Mod_pois <- gam(N_cancer ~ 
+             s((Dist_Port), by = Lineage,  bs = "cs", k = 5) + 
+             s(log(fetch), by = Lineage,  bs = "cs", k = 5) +  
+             s((PC1), by = Lineage,  bs = "cs", k = 5) + 
+             s((PC2), by = Lineage,  bs = "cs", k = 5) +
+             s((OGP), by = Lineage, bs = "cs", k = 5) +
+             s((Salinity), by = Lineage, bs = "cs", k = 5) +
+             Lineage + 
+             Samplig_effort +  
+             s(Year, Site, bs = "re"),  
+           family = "poisson", 
+           method = "REML", 
+           select = TRUE,
+           gamma = 2, #Этому значению соответствует минимальный BIC
+           data = cancer_21_23_predictors )
+
+summary(Mod_pois)
+
+library(DHARMa)
+
+
+sim_res <- simulateResiduals(fittedModel = Mod_pois, plot = F, n = 2500, refit = FALSE)
+
+# 2. Дополнительные тесты
+testResiduals(sim_res)  # Комплексная проверка
+#
+testDispersion(sim_res, alternative = "greater")
+
+# testDispersion(sim_res, type = "PearsonChisq")
+
+# conc <- concurvity(Mod_pois, full = T)
+# print(conc)
+
+gam.check(Mod_pois)
+
+
+model_data <- model.frame(Mod_pois)
+# 
+sim_res_combined <- simulateResiduals(Mod_pois, plot = T)
+# 
+plotResiduals(sim_res_combined, form = model_data$Dist_Port)
+plotResiduals(sim_res_combined, form = model_data$'log(fetch)')
+plotResiduals(sim_res_combined, form = model_data$PC1)
+# 
+
+sim_res_agg <- recalculateResiduals(sim_res_combined, group = cancer_21_23_predictors$Site)
+coords_agg <- aggregate(cbind(lon, lat) ~ Site,
+                        data = cancer_21_23_predictors,
+                        FUN = mean)
+# length(residuals(sim_res_agg)) == nrow(coords_agg)
+# 
+testSpatialAutocorrelation(sim_res_agg, 
+                           x = coords_agg$lon,
+                           y = coords_agg$lat)
+
+
+# NB! По-моему, это более честная модель, чем модель для частот.
+
+```
+
+
+
+```{r}
 Mod <- gam(cbind(N_cancer, N_helthy) ~ 
              s((Dist_Port), by = Lineage,  bs = "cs", k = 5) + 
              s(log(fetch), by = Lineage,  bs = "cs", k = 5) +  
@@ -1225,12 +1294,15 @@ summary(Mod_BTN2)
 
 
 ```{r, echo=TRUE, eval=FALSE}
-
+cancer_21_23_predictors <-
+  cancer_21_23_predictors |> 
+  mutate(Log_Dist_Port = log(Dist_Port),
+         Log_fetch = log(fetch))
 
 
 Mod <- gam(cbind(N_cancer, N_helthy) ~ 
-             s((Dist_Port), by = Lineage,  bs = "cs", k = 5) + 
-             s(log(fetch), by = Lineage,  bs = "cs", k = 5) +  
+             s(Log_Dist_Port, by = Lineage,  bs = "cs", k = 5) + 
+             s(Log_fetch, by = Lineage,  bs = "cs", k = 5) +  
              s((PC1), by = Lineage,  bs = "cs", k = 5) + 
              s((PC2), by = Lineage,  bs = "cs", k = 5) +
              s((OGP), by = Lineage, bs = "cs", k = 5) +
@@ -1257,7 +1329,7 @@ cancer_21_23_predictors$Lineage_ord <- factor(
   levels = c("BTN2", "BTN1")
 )
 
-Mod <- gam(cbind(N_cancer, N_helthy) ~ 
+Mod_ord <- gam(cbind(N_cancer, N_helthy) ~ 
              s((Dist_Port), by = Lineage_ord,  bs = "cs", k = 5) + 
              s(log(fetch), by = Lineage_ord,  bs = "cs", k = 5) +  
              s((PC1), by = Lineage_ord,  bs = "cs", k = 5) + 
@@ -1272,40 +1344,40 @@ Mod <- gam(cbind(N_cancer, N_helthy) ~
            gamma = 2, #Этому значению соответствует минимальный BIC
            data = cancer_21_23_predictors )
 
-summary(Mod)
+summary(Mod_ord)
 
 # gam.check(Mod)
 # 
-# model_data <- model.frame(Mod)
-# 
-# sim_res_combined <- simulateResiduals(Mod, plot = T)
-# 
-# plotResiduals(sim_res_combined, form = model_data$Dist_Port)
-# plotResiduals(sim_res_combined, form = model_data$fetch)
-# plotResiduals(sim_res_combined, form = model_data$PC1)
-# 
-# sim_res_agg <- recalculateResiduals(sim_res_combined, group = cancer_21_23_predictors$Site)
-# coords_agg <- aggregate(cbind(lon, lat) ~ Site, 
-#                         data = cancer_21_23_predictors, 
-#                         FUN = mean)
+model_data <- model.frame(Mod)
+
+sim_res_combined <- simulateResiduals(Mod, plot = F)
+
+plotResiduals(sim_res_combined, form = model_data$Dist_Port)
+plotResiduals(sim_res_combined, form = model_data$fetch)
+plotResiduals(sim_res_combined, form = model_data$PC1)
+
+sim_res_agg <- recalculateResiduals(sim_res_combined, group = cancer_21_23_predictors$Site)
+coords_agg <- aggregate(cbind(lon, lat) ~ Site,
+                        data = cancer_21_23_predictors,
+                        FUN = mean)
 # length(residuals(sim_res_agg)) == nrow(coords_agg)
-# 
-# testSpatialAutocorrelation(sim_res_agg, 
-#                            x = coords_agg$lon, 
-#                            y = coords_agg$lat)
+
+testSpatialAutocorrelation(sim_res_agg,
+                           x = coords_agg$lon,
+                           y = coords_agg$lat)
 
 
 # 
-# Mod_combined <- gam(cbind(N_cancer, N_helthy) ~ 
-#              s((Dist_Port),  bs = "cs", k = 5) + 
-#              s(log(fetch),  bs = "cs", k = 5) +  
-#              s((PC1),  bs = "cs", k = 5) + 
+# Mod_combined <- gam(cbind(N_cancer, N_helthy) ~
+#              s(Log_Dist_Port,  bs = "cs", k = 5) +
+#              s(Log_fetch,  bs = "cs", k = 5) +
+#              s((PC1),  bs = "cs", k = 5) +
 #              s((PC2),  bs = "cs", k = 5) +
 #              s((OGP), bs = "cs", k = 5) +
 #              s((Salinity), bs = "cs", k = 5) +
-#              s(Year, Site, bs = "re"),  
-#            family = "binomial", 
-#            method = "REML", 
+#              s(Year, Site, bs = "re"),
+#            family = "binomial",
+#            method = "REML",
 #            select = TRUE,
 #            gamma = 2, #Этому значению соответствует минимальный BIC
 #            data = cancer_21_23_predictors )
@@ -1340,12 +1412,202 @@ gam.check(Mod)
 
 Не супер, но можно принять...
 
+```{r}
+# визуализация поведения разницы смузеров
+
+library(gratia)
+
+# Считаем разницу между сглаживаниями для Dist_Port
+diff_dist <- difference_smooths(Mod, select = "s(Log_Dist_Port)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+# prop_significant можно использовать как описательную статистику, характеризующую степень расхождения сузеров в отношении данного предиктора
+
+# 
+# 
+# Считаем разницу между сглаживаниями для log(fetch)
+diff_dist <- difference_smooths(Mod, select = "s(Log_fetch)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+
+# 
+# # Считаем разницу между сглаживаниями для PC1
+
+diff_dist <- difference_smooths(Mod, select = "s(PC1)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+# 
+
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+
+# 
+# Считаем разницу между сглаживаниями для PC2
+diff_dist <- difference_smooths(Mod, select = "s(PC2)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+
+# 
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+
+# # Считаем разницу между сглаживаниями для OGP
+diff_dist <- difference_smooths(Mod, select = "s(OGP)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+
+# 
+
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+
+# # Считаем разницу между сглаживаниями для Salinity
+diff_dist <- difference_smooths(Mod, select = "s(Salinity)")
+
+# Строим график разницы: BTN2 минус BTN1 (зависит от порядка уровней)
+draw(diff_dist) +geom_hline(yintercept = 0)
+# 
+
+mean_abs_diff <- mean(abs(diff_dist$.diff), na.rm = TRUE)
+prop_significant <- mean(diff_dist$.lower_ci > 0 | diff_dist$.upper_ci < 0, na.rm = TRUE)
+
+
+```
+
+At! Надо к графикам добавить Difference!
+
+
+
+И все-таки пробуем полиномиальную модель
+
+```{r}
+cancer_21_23_predictors_btn1 <-
+  cancer_21_23_predictors_btn1 |> 
+  rename(N_cancer_btn1 = N_cancer)
+
+cancer_21_23_predictors_btn2 <-
+  cancer_21_23_predictors_btn2 |> 
+  rename(N_cancer_btn2 = N_cancer)
+
+cancer_21_23_predictors_wide <- cbind(cancer_21_23_predictors_btn1, cancer_21_23_predictors_btn2 |> select(N_cancer_btn2))
+
+
+cancer_21_23_predictors_wide <-
+  cancer_21_23_predictors_wide |> 
+  mutate(N_healthy = Samplig_effort - N_cancer_btn1 - N_cancer_btn2)
+
+
+```
+
+
+
+
+<!-- ```{r} -->
+<!-- library(brms) -->
+
+<!-- options(mc.cores = 1) -->
+
+<!-- Mod_brms <- brm( -->
+<!--   formula = cbind(N_healthy, N_cancer_btn1, N_cancer_btn2) | trials(Samplig_effort) ~ -->
+<!--     s(Dist_Port, bs = "cs", k = 5) + -->
+<!--     s(log(fetch), bs = "cs", k = 5) + -->
+<!--     s(PC1, bs = "cs", k = 5) + -->
+<!--     s(PC2, bs = "cs", k = 5) + -->
+<!--     s(OGP, bs = "cs", k = 5) + -->
+<!--     s(Salinity, bs = "cs", k = 5) + -->
+<!--     s(Year, Site, bs = "re"), -->
+<!--   family = multinomial(link = "logit", refcat = "N_healthy"), -->
+<!--   data = cancer_21_23_predictors_wide, -->
+<!--   chains = 4, iter = 2000, cores = 4, -->
+<!--   seed = 123 -->
+<!-- ) -->
+<!-- ``` -->
+
+
+
+```{r}
+cancer_long <- cancer_21_23_predictors_wide |>
+  pivot_longer(
+    cols = c(N_healthy, N_cancer_btn1, N_cancer_btn2),
+    names_to = "Outcome",
+    values_to = "count"
+  ) |>
+  mutate(
+    # Кодируем категории как 0, 1, 2 (обязательно для mgcv::multinom)
+    # 0 = healthy (референс), 1 = BTN1, 2 = BTN2
+    y = case_when(
+      Outcome == "N_healthy"      ~ 0,
+      Outcome == "N_cancer_btn1"  ~ 1,
+      Outcome == "N_cancer_btn2"  ~ 2
+    )
+  )
+
+
+cancer_individual <- cancer_long |>
+  uncount(weights = count)  # создаёт отдельную строку для каждой особи
+
+# Теперь каждая строка = одна особь с меткой y (0, 1 или 2)
+
+
+cancer_individual <-
+  cancer_individual |> 
+  mutate(Log_Dist_Port = log(Dist_Port),
+         Log_fetch = log(fetch))
+
+
+Mod_mgcv_multi <- gam(
+  list(
+    y ~ s(Log_Dist_Port, bs = "cs") +
+        s(Log_fetch, bs = "cs") +
+        s(PC1, bs = "cs") +
+        s(PC2, bs = "cs") +
+        s(OGP, bs = "cs") +
+        s(Salinity, bs = "cs") +
+        s(Year, Site, bs = "re"),
+    # Формула для категории 2 (BTN2 относительно healthy)
+    ~ s(Log_Dist_Port, bs = "cs") +
+      s(Log_fetch, bs = "cs") +
+      s(PC1, bs = "cs") +
+      s(PC2, bs = "cs") +
+      s(OGP, bs = "cs") +
+      s(Salinity, bs = "cs") +
+      s(Year, Site, bs = "re")
+  ),
+  family = multinom(K = 2),
+  data = cancer_individual
+)
+
+summary(Mod_mgcv_multi)
+
+```
+
+```{r}
+
+# Не работает
+simulateResiduals(fittedModel = Mod_mgcv_multi, plot = T, n = 2500, refit = FALSE)
+```
 
 
 
 ```{r}
 library(flextable)
-ft <- flextable(tidy(Mod))
+ft <- flextable(tidy(Mod_mgcv_multi))
 
 
 ft %>%
@@ -1379,6 +1641,7 @@ draw(Mod, residuals = T, select = 2)+
 
 
 ```{r, fig.cap="**Fig. 14. Relationship between the frequency of two BTN lineages and distance to port. Partial effects show the effect of a predictor after accounting for all other predictors in the model. The horizontal line represents the mean; positive values indicate above-mean effects, negative values below-mean effects. Points are partial residuals.**"}
+
 plot_grid(Pl_BTN1_dist_port, Pl_BTN2_dist_port) 
 ```
 
@@ -1417,6 +1680,7 @@ draw(Mod, residuals = T, select = 6) +
 ```
 
 ```{r, fig.cap="**Fig. 16. Relationship between the prevalence of two BTN lineages and PC1 as proxy of mussel population structure.**"}
+
 plot_grid(Pl_BTN1_PC1, Pl_BTN2_PC1)
 ```
 
@@ -1437,6 +1701,7 @@ draw(Mod, residuals = T, select = 10)+
 
 
 ```{r, fig.cap="**Fig. 17. Relationship between the prevalence of two BTN lineages and OGP as proxy of mussel lifetime growth rates and fitness.** "}
+
 plot_grid(Pl_BTN1_OGP, Pl_BTN2_OGP)
 ```
 
