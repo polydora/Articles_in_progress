@@ -203,6 +203,8 @@ myt <-
   myt %>% 
   filter_out(Site_code == "KHOL" & Sample %in% c("A", "B") )
 
+# В финальной версии надо удалить из KHOL Sample А и B
+
 
 myt <-
 myt %>% 
@@ -582,7 +584,6 @@ ogp <-
 <!-- ```{r} -->
 <!-- SCAM <- merge(SCAM, ogp) -->
 <!-- ``` -->
-
 
 
 

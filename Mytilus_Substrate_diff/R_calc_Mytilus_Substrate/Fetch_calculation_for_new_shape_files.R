@@ -51,12 +51,15 @@ murm_shape <- st_read("d:/Text/Article/Trossulus_edulis_distrudution_in_Kandalak
 karel_shape <- st_read("d:/Text/Article/Trossulus_edulis_distrudution_in_Kandalaksha_English_2025/R_calc_dustred_2020/Maps/Karelia/boundary-polygon-land-lvl4.shp")
 
 
-points <- read_excel("Data/substrates for VM2.xlsx", na = "NA")
+points <- read_excel("Data/lat-long_BS.xlsx", na = "NA")
+
+# points <- read.table("Data/new_point_Kola.csv", sep = " ", header = TRUE)
+
 
 points <- 
   points %>% 
-  filter_out(is.na(latitude)) %>% 
-  rename(Lat = latitude, Lon = longitude, Site = site)
+  filter_out(is.na(lat)) %>% 
+  rename(Lat = lat, Lon = long, Site = site)
 
 # myt_full <- read_excel("data/myt_full.xls")
 
@@ -80,7 +83,6 @@ fetch_locs <- st_as_sf(fetch.df, coords = c(1, 2), crs = st_crs(murm_shape))
 
 
 
-
 # plot(fetch_locs)
 
 library(waver)
@@ -92,6 +94,13 @@ fetch <-
   cbind(points, fetch ) 
 
 
+na_rows <- which(rowSums(is.na(fetch)) > 0)
+
+fetch$long_corrected[2] <-33.172990
+fetch$lat_corrected[2] <-69.075190
+  
+
+
 
 
 ################## Поиск аномальных точек для Fetch-анализа по новому шейп-файлу ##############
@@ -100,8 +109,22 @@ anomal_df <-
   fetch %>%
   filter(!complete.cases(.))
 
-Kand_map +
-  geom_point(data = anomal_df, aes(group = 1), shape = 21, color = "blue", fill = "yellow", size = 3)
+xlim <- c(32, 34.5)   # долгота (min, max)
+ylim <- c(69, 69.5)   # широта (min, max)
+
+xlim <- c(32.54, 33)   # долгота (min, max)
+ylim <- c(69.25, 69.4)   # широта (min, max)
+
+
+ggplot() +
+  geom_sf(data = murm_shape, fill = "lightgray", color = "black", size = 0.2) +
+  coord_sf(xlim = xlim, ylim = ylim, expand = FALSE) +
+  scale_x_continuous(breaks = seq(xlim[1], xlim[2], by = 0.5),
+                     labels = function(x) sprintf("%.1f", x)) +
+  scale_y_continuous(breaks = seq(ylim[1], ylim[2], by = 0.5),
+                     labels = function(x) sprintf("%.1f", x)) +
+  geom_point(data = anomal_df, aes(x = Lon, y = Lat, group = 1), shape = 21, color = "blue", fill = "yellow", size = 3)  +
+  theme_bw()
 
 anomal_x <- c(32.49, 32.51)
 anomal_y <- c(66.89, 66.9)
@@ -119,7 +142,43 @@ ggplot(gg_murm_karel, aes(x = long, y = lat, group = group)) +
 
 
 
+library(sf)
+library(waver)
 
+# 1. Извлечь границу полигона суши (береговую линию)
+shoreline_line <- st_boundary(murm_shape)  # или st_cast(murm_shape, "MULTILINESTRING")
+
+# 2. Найти точки, для которых fetch равен NA (т.е. находятся на суше)
+# Предполагая, что fetch — это матрица, возвращённая fetch_len_multi
+na_rows <- which(rowSums(is.na(fetch)) > 0)
+
+# 3. Для этих точек вычислить ближайшую точку на береговой линии
+pts_on_land <- fetch_locs[na_rows, ]
+
+# st_nearest_points возвращает LINESTRING, соединяющий исходную точку и ближайшую точку на береговой линии
+nearest_lines <- st_nearest_points(pts_on_land, shoreline_line)
+
+# Извлечь конечную точку каждой линии (ближайшую точку на береговой линии)
+nearest_pts <- st_cast(nearest_lines, "POINT")[seq(2, length(nearest_lines) * 2, by = 2)]
+
+# 4. Заменить координаты исходных точек на ближайшие точки на береговой линии
+fetch_locs_shifted <- fetch_locs
+st_geometry(fetch_locs_shifted)[na_rows] <- nearest_pts
+
+# 5. Повторно вычислить fetch
+fetch_shifted <- fetch_len_multi(
+  pts = fetch_locs_shifted,
+  bearings = c(0, 45, 90, 135, 180, 225, 270, 215),
+  shoreline = murm_shape,
+  dmax = 100000,
+  spread = 0,
+  method = "btree",
+  projected = FALSE
+)
+
+
+
+###############################
 
 
 fetch <-
